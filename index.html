@@ -96,7 +96,7 @@
   #printView{display:none}
   @media print{
     @page{
-      size:landscape; margin:11mm 12mm 13mm;
+      margin:11mm 12mm 13mm;   /* orientation is set by the Print picker (#pageSize style) */
       @bottom-left{content:"Bandish Notebook"; font:italic 7.5pt Georgia,serif; color:#9a8c7c}
       @bottom-right{content:"Page " counter(page) " of " counter(pages); font:7.5pt Georgia,serif; color:#9a8c7c}
     }
@@ -121,7 +121,7 @@
     .pv-cap i{color:#5c4f44}
     table.pv{width:100%; border-collapse:collapse; table-layout:fixed}
     table.pv th{width:13mm; font-weight:600; font-size:6.5pt; color:#9a8c7c; text-transform:uppercase; letter-spacing:.06em; text-align:right; padding-right:5px; border:none; background:#fff}
-    table.pv td{text-align:center; border-left:1px dotted #d9cfc0; padding:1px 1px; overflow:hidden; white-space:nowrap}
+    table.pv td{text-align:center; border-left:1px dotted #d9cfc0; padding:1px 1px; overflow-wrap:anywhere; word-break:break-word; line-height:1.15}
     table.pv td.vb{border-left:2px solid #2b2420}
     table.pv td.vbc{border-left:1.5px dashed #9a8c7c}
     table.pv td.ve{border-right:2px solid #2b2420}
@@ -138,6 +138,28 @@
     tr.r-swar td.samc,tr.r-bol td.samc{background:#fbeae6}
     tr.r-num td.samc{background:#f3d9d2; color:#a11d1d; font-weight:700}
     .pv-empty{font-size:10pt; color:#9a8c7c; padding:20px; text-align:center}
+    /* portrait: ~30% narrower page, so tighten type and the label column */
+    #printView.pv-portrait .pv-title{font-size:17pt}
+    #printView.pv-portrait .pv-sub{font-size:9pt}
+    #printView.pv-portrait table.pv th{width:9mm; font-size:5.5pt; padding-right:3px; letter-spacing:.02em}
+    #printView.pv-portrait table.pv col:first-child{width:9mm!important}
+    #printView.pv-portrait tr.r-mark td{font-size:8.5pt}
+    #printView.pv-portrait tr.r-num td{font-size:5.5pt}
+    #printView.pv-portrait tr.r-theka td{font-size:5.5pt}
+    #printView.pv-portrait tr.r-swar td{font-size:9pt; height:18px}
+    #printView.pv-portrait tr.r-bol td{font-size:8pt; height:16px}
+  }
+  /* "Choose in print dialog": same portrait sizing when the dialog is set to Portrait */
+  @media print and (orientation: portrait){
+    #printView.pv-auto .pv-title{font-size:17pt}
+    #printView.pv-auto .pv-sub{font-size:9pt}
+    #printView.pv-auto table.pv th{width:9mm; font-size:5.5pt; padding-right:3px; letter-spacing:.02em}
+    #printView.pv-auto table.pv col:first-child{width:9mm!important}
+    #printView.pv-auto tr.r-mark td{font-size:8.5pt}
+    #printView.pv-auto tr.r-num td{font-size:5.5pt}
+    #printView.pv-auto tr.r-theka td{font-size:5.5pt}
+    #printView.pv-auto tr.r-swar td{font-size:9pt; height:18px}
+    #printView.pv-auto tr.r-bol td{font-size:8pt; height:16px}
   }
 </style>
 </head>
@@ -151,6 +173,11 @@
   <button id="btnImport" title="Load .json file(s) exported earlier">⬆ Import</button>
   <button id="btnBackup" title="Download every bandish in one backup file">🗂 Backup all</button>
   <button id="btnPrint" title="Print or save as PDF">🖨 Print / PDF</button>
+  <select id="printOrient" title="Page orientation for Print / PDF" style="font:inherit;font-size:12px;padding:3px 4px;border-radius:5px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.12);color:#fff">
+    <option value="landscape" style="color:#2b2420">Landscape</option>
+    <option value="portrait" style="color:#2b2420">Portrait</option>
+    <option value="auto" style="color:#2b2420">Choose in print dialog</option>
+  </select>
   <span class="status" id="status">—</span>
   <input type="file" id="fileIn" accept=".json,application/json" multiple hidden>
 </header>
@@ -652,8 +679,17 @@ function setSide(collapsed){
 }
 $('btnSide').onclick = () => { setSide(!document.body.classList.contains('side-collapsed')); savePrefs(); };
 function savePrefs(){
-  localStorage.setItem(LS_PREFS, JSON.stringify({ script:$('script').value, theka:$('showTheka').checked, num:$('showNum').checked, cw:$('cw').value, side:document.body.classList.contains('side-collapsed') }));
+  localStorage.setItem(LS_PREFS, JSON.stringify({ script:$('script').value, theka:$('showTheka').checked, num:$('showNum').checked, cw:$('cw').value, side:document.body.classList.contains('side-collapsed'), orient:$('printOrient').value }));
 }
+/* Print orientation: a fixed @page size makes Chrome/Edge hide the Layout choice, so we only set it
+   when Landscape or Portrait is picked; "Choose in print dialog" leaves it to the browser. */
+function applyOrient(){
+  const o = $('printOrient').value;
+  let s = $('pageSize');
+  if (!s){ s = document.createElement('style'); s.id = 'pageSize'; document.head.appendChild(s); }
+  s.textContent = o === 'auto' ? '' : `@page{size:${o}}`;
+}
+$('printOrient').addEventListener('change', () => { applyOrient(); savePrefs(); });
 function loadPrefs(){
   try{
     const p = JSON.parse(localStorage.getItem(LS_PREFS)||'{}');
@@ -662,7 +698,9 @@ function loadPrefs(){
     if (p.num !== undefined) $('showNum').checked = p.num;
     if (p.cw) $('cw').value = p.cw;
     setSide(!!p.side);
+    if (p.orient) $('printOrient').value = p.orient;
   }catch(e){}
+  applyOrient();
 }
 ['showTheka','showNum','cw'].forEach(id => $(id).addEventListener('input', () => { applyPrefs(); savePrefs(); }));
 
@@ -831,6 +869,8 @@ function mergeIn(data){
 /* ---------- print view: built from the data, not from the editor inputs ---------- */
 function buildPrintView(){
   const pv = $('printView');
+  pv.className = 'pv-' + $('printOrient').value;
+  applyOrient();
   const has = s => s && String(s).trim();
   const def = cur.taal ? taalDef(cur) : null, n = def ? matras(def) : 0;
   const raag = has(cur.raag) ? (/^r[aā]+g\b/i.test(cur.raag.trim()) ? cur.raag.trim() : 'Raag ' + cur.raag.trim()) : '';
